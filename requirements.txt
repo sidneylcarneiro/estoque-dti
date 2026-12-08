@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+pydantic
+pytest
+pytest-cov
+httpx
+httpx2
+sqlalchemy
+psycopg2-binary
+jinja2
+python-multipart
+passlib[bcrypt]
+pyjwt
+# passlib 1.7.4 nao funciona com bcrypt>=5.0 (quebra na deteccao de backend); fixar em 4.x
+bcrypt==4.0.1

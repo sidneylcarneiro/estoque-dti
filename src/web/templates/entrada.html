@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+
+{% block titulo %}Dar Entrada{% endblock %}
+
+{% block conteudo %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0"><i class="bi bi-box-arrow-in-down text-success me-2" aria-hidden="true"></i>Dar Entrada</h1>
+</div>
+
+<div class="card shadow-sm" style="max-width: 720px;">
+    <form class="card-body" id="form-entrada" novalidate
+          hx-post="/entrada"
+          hx-target="#alerta-entrada"
+          hx-swap="innerHTML"
+          hx-encoding="multipart/form-data"
+          enctype="multipart/form-data"
+          hx-on::after-request="if (event.detail.successful && event.detail.xhr.status === 200) { this.querySelector('[name=quantidade]').value = ''; this.querySelector('[name=observacoes]').value = ''; this.querySelector('[name=dados_nota]').value = ''; }">
+        <fieldset class="mb-3">
+            <legend class="form-label fw-semibold">Tipo de entrada</legend>
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="tipo_entrada" id="tipo-existente" value="existente" checked>
+                <label class="form-check-label" for="tipo-existente">Item Existente (Reposição)</label>
+            </div>
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="tipo_entrada" id="tipo-novo" value="novo">
+                <label class="form-check-label" for="tipo-novo">Novo Item</label>
+            </div>
+        </fieldset>
+
+        <div id="bloco-existente" class="mb-3">
+            <label for="termo_busca_entrada" class="form-label">Insumo</label>
+            <div class="position-relative">
+                <input type="text" name="termo_busca" id="termo_busca_entrada" class="form-control" autocomplete="off" placeholder="Bipe o código ou digite o nome..." data-leitor-codigo-barras data-proximo-campo="entrada-quantidade" hx-get="/insumos/busca-local/ui" hx-trigger="keyup changed delay:500ms, keyup[key=='Enter']" hx-target="#dropdown-busca-local" hx-include="this">
+                <div id="dropdown-busca-local" class="w-100 shadow" style="position: absolute; z-index: 1050; top: 100%;"></div>
+            </div>
+            <div id="resumo-item-local"></div>
+            <input type="hidden" name="codigo_barras" id="codigo_barras_hidden_entrada">
+            <label for="imagem-existente" class="form-label mt-2">Foto do produto (opcional)</label>
+            <input type="file" class="form-control" id="imagem-existente" name="imagem" accept="image/*">
+        </div>
+
+        <div id="bloco-novo" class="mb-3 d-none">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="novo-codigo-barras" class="form-label">Código de barras</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="novo-codigo-barras" name="codigo_barras"
+                               maxlength="64" placeholder="Bipe o código de barras" readonly disabled
+                               hx-get="/insumos/consulta-ean/" hx-trigger="codigoLido"
+                               hx-target="#container-input-nome" hx-swap="innerHTML"
+                               hx-indicator="#spinner-busca-ean">
+                        <button type="button" class="btn btn-outline-primary" id="botao-bipar-codigo"
+                                data-bs-toggle="modal" data-bs-target="#modal-leitor-codigo" disabled>📷 Bipar Código</button>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="d-flex align-items-center mb-2">
+                        <label for="nome" class="form-label mb-0">Nome</label>
+                        <!-- Indicador nativo do HTMX: aparece só enquanto a consulta de EAN está em andamento. -->
+                        <div id="spinner-busca-ean" class="htmx-indicator spinner-border spinner-border-sm text-primary ms-2" role="status"><span class="visually-hidden">Buscando...</span></div>
+                    </div>
+                    <!-- O HTMX troca o conteúdo deste container: o spinner e o texto de ajuda ficam fora dele. -->
+                    <div id="container-input-nome">
+                        <input type="text" class="form-control" id="nome" name="nome" maxlength="255" disabled>
+                    </div>
+                    <div class="form-text">Se o nome não for preenchido automaticamente, digite-o manualmente.</div>
+                </div>
+                <div class="col-md-6">
+                    <label for="novo-categoria" class="form-label">Categoria</label>
+                    <select class="form-select" id="novo-categoria" name="categoria" disabled>
+                        {% for categoria in categorias_padronizadas %}
+                        <option value="{{ categoria }}">{{ categoria }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label for="novo-estoque-minimo" class="form-label">Estoque Mínimo</label>
+                    <input type="number" class="form-control" id="novo-estoque-minimo" name="estoque_minimo" min="0" value="0" disabled>
+                </div>
+                <div class="col-md-6">
+                    <label for="novo-imagem" class="form-label">Foto do produto (opcional)</label>
+                    <input type="file" class="form-control" id="novo-imagem" name="imagem" accept="image/*">
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-4">
+                <label for="entrada-quantidade" class="form-label">Quantidade</label>
+                <input type="number" class="form-control" id="entrada-quantidade" name="quantidade" min="1" required>
+            </div>
+            <div class="col-md-4">
+                <label for="entrada-data-recebimento" class="form-label">Data de recebimento</label>
+                <input type="date" class="form-control" id="entrada-data-recebimento" name="data_recebimento" value="{{ hoje }}">
+            </div>
+            <div class="col-md-4">
+                <label for="entrada-dados-nota" class="form-label">Nota Fiscal</label>
+                <input type="text" class="form-control" id="entrada-dados-nota" name="dados_nota" maxlength="44"
+                       data-leitor-codigo-barras data-proximo-campo="entrada-observacoes"
+                       placeholder="Bipe a chave de 44 dígitos da NFe">
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label for="entrada-observacoes" class="form-label">Observações</label>
+            <input type="text" class="form-control" id="entrada-observacoes" name="observacoes" maxlength="255"
+                   placeholder="Ex.: Reposição mensal">
+        </div>
+
+        <div id="alerta-entrada" class="mb-3"></div>
+
+        <button type="submit" class="btn btn-success"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Confirmar entrada</button>
+    </form>
+</div>
+
+<!-- Modal dedicado ao leitor USB: fica fora do formulário para o Enter da leitura não enviar a entrada. -->
+<div class="modal fade" id="modal-leitor-codigo" tabindex="-1" aria-labelledby="modal-leitor-codigo-titulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="modal-leitor-codigo-titulo">Bipar código de barras</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+                <label for="input-modal-codigo" class="form-label">Código de barras</label>
+                <input type="text" class="form-control" id="input-modal-codigo" maxlength="64"
+                       autocomplete="off" placeholder="Bipe ou digite o código e pressione Enter">
+                <div class="form-text">O leitor USB envia Enter ao final da leitura; isso confirma o código.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="botao-confirmar-codigo">
+                    <i class="bi bi-check-lg me-1" aria-hidden="true"></i>Confirmar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/leitor_codigo_barras.js') }}"></script>
+<script>
+    // Com hx-boost o <body> é trocado a cada navegação: a guarda evita listeners duplicados.
+    if (!window.estoqueEntradaIniciada) {
+        window.estoqueEntradaIniciada = true;
+
+        // Alterna os blocos e só habilita os campos do bloco ativo, para o POST enviar apenas um código de barras.
+        document.addEventListener('change', function (evento) {
+            if (!evento.target.matches('input[name="tipo_entrada"]')) return;
+            const novo = evento.target.value === 'novo';
+            const blocoExistente = document.getElementById('bloco-existente');
+            const blocoNovo = document.getElementById('bloco-novo');
+            blocoExistente.classList.toggle('d-none', novo);
+            blocoNovo.classList.toggle('d-none', !novo);
+            blocoExistente.querySelectorAll('select').forEach(function (campo) { campo.disabled = novo; });
+            blocoNovo.querySelectorAll('input, select, button').forEach(function (campo) { campo.disabled = !novo; });
+        });
+
+        // Copia o código lido para o campo principal, fecha o modal e avisa o HTMX para consultar o EAN.
+        function confirmarCodigoLido() {
+            const campo = document.getElementById('novo-codigo-barras');
+            const entradaModal = document.getElementById('input-modal-codigo');
+            const modal = document.getElementById('modal-leitor-codigo');
+            if (!campo || !entradaModal || !modal) return;
+
+            const codigo = entradaModal.value.trim();
+            if (!codigo) {
+                entradaModal.focus();
+                return;
+            }
+
+            campo.value = codigo;
+            entradaModal.value = '';
+            bootstrap.Modal.getOrCreateInstance(modal).hide();
+            campo.dispatchEvent(new CustomEvent('codigoLido', { bubbles: true }));
+        }
+
+        // Ao abrir o modal o foco vai para o input, para o leitor USB digitar direto nele.
+        document.addEventListener('shown.bs.modal', function (evento) {
+            if (evento.target.id !== 'modal-leitor-codigo') return;
+            const entradaModal = document.getElementById('input-modal-codigo');
+            if (!entradaModal) return;
+            entradaModal.value = '';
+            entradaModal.focus();
+        });
+
+        // Enter no input do modal confirma a leitura em vez de enviar o formulário principal.
+        document.addEventListener('keydown', function (evento) {
+            if (evento.target.id !== 'input-modal-codigo') return;
+            if (evento.key !== 'Enter' && evento.keyCode !== 13) return;
+            evento.preventDefault();
+            confirmarCodigoLido();
+        });
+
+        document.addEventListener('click', function (evento) {
+            if (!evento.target.closest || !evento.target.closest('#botao-confirmar-codigo')) return;
+            confirmarCodigoLido();
+        });
+
+        // O HTMX guarda a URL de hx-get ao inicializar o elemento; aqui ela recebe o código realmente lido.
+        document.addEventListener('htmx:configRequest', function (evento) {
+            const campo = evento.detail.elt;
+            if (!campo) return;
+            if (campo.id === 'novo-codigo-barras') {
+                evento.detail.path = '/insumos/consulta-ean/' + encodeURIComponent(campo.value.trim());
+            }
+            if (campo.id === 'termo_busca_entrada') {
+                evento.detail.path = '/insumos/busca-local/ui?termo=' + encodeURIComponent(campo.value.trim());
+            }
+        });
+
+        // Após o swap HTMX, transfere o foco para a quantidade APENAS se um item único foi selecionado
+        // (detectado pela presença do input hidden name="codigo_barras" no resumo).
+        document.addEventListener('htmx:afterSwap', function (evento) {
+            if (!evento.target || evento.target.id !== 'resumo-item-local') return;
+            const temHidden = evento.target.querySelector('input[type="hidden"][name="codigo_barras"]');
+            if (temHidden) {
+                const proximo = document.getElementById('entrada-quantidade');
+                if (proximo) proximo.focus();
+            }
+        });
+    }
+</script>
+{% endblock %}

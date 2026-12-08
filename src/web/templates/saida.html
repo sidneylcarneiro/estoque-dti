@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block titulo %}Dar Saída{% endblock %}
+
+{% block conteudo %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0"><i class="bi bi-box-arrow-up text-danger me-2" aria-hidden="true"></i>Dar Saída</h1>
+</div>
+
+<div class="card shadow-sm" style="max-width: 720px;">
+    <form class="card-body" id="form-saida"
+          hx-post="/saida"
+          hx-target="#alerta-saida"
+          hx-swap="innerHTML"
+          hx-on::after-request="if (event.detail.successful && event.detail.xhr.status === 200) { this.querySelector('[name=quantidade]').value = ''; this.querySelector('[name=observacoes]').value = ''; }">
+        <div class="mb-3">
+            <label for="termo_busca_saida" class="form-label">Insumo</label>
+            <div class="position-relative">
+                <input type="text" name="termo_busca" id="termo_busca_saida" class="form-control" required autocomplete="off" placeholder="Bipe o código ou digite o nome..." data-leitor-codigo-barras data-proximo-campo="saida-quantidade" hx-get="/insumos/busca-local/ui" hx-trigger="keyup changed delay:500ms, keyup[key=='Enter']" hx-target="#dropdown-busca-local" hx-include="this">
+                <div id="dropdown-busca-local" class="w-100 shadow" style="position: absolute; z-index: 1050; top: 100%;"></div>
+            </div>
+            <div id="resumo-item-local"></div>
+            <input type="hidden" name="codigo_barras" id="codigo_barras_hidden_saida">
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-4">
+                <label for="saida-quantidade" class="form-label">Quantidade</label>
+                <input type="number" class="form-control" id="saida-quantidade" name="quantidade" min="1" required>
+            </div>
+            <div class="col-md-8">
+                <label for="saida-observacoes" class="form-label">Observações</label>
+                <input type="text" class="form-control" id="saida-observacoes" name="observacoes" maxlength="255"
+                       placeholder="Ex.: Chamado 42">
+            </div>
+        </div>
+
+        <div id="alerta-saida" class="mb-3"></div>
+
+        <button type="submit" class="btn btn-danger"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Confirmar saída</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/leitor_codigo_barras.js') }}"></script>
+<script>
+    // Com hx-boost o <body> é trocado a cada navegação: a guarda evita listeners duplicados.
+    if (!window.estoqueSaidaIniciada) {
+        window.estoqueSaidaIniciada = true;
+
+        document.addEventListener('htmx:configRequest', function (evento) {
+            const campo = evento.detail.elt;
+            if (!campo) return;
+            if (campo.id === 'termo_busca_saida') {
+                evento.detail.path = '/insumos/busca-local/ui?termo=' + encodeURIComponent(campo.value.trim());
+            }
+        });
+
+        // Após o swap HTMX, transfere o foco para a quantidade APENAS se um item único foi selecionado
+        // (detectado pela presença do input hidden name="codigo_barras" no resumo).
+        document.addEventListener('htmx:afterSwap', function (evento) {
+            if (!evento.target || evento.target.id !== 'resumo-item-local') return;
+            const temHidden = evento.target.querySelector('input[type="hidden"][name="codigo_barras"]');
+            if (temHidden) {
+                const proximo = document.getElementById('saida-quantidade');
+                if (proximo) proximo.focus();
+            }
+        });
+    }
+</script>
+{% endblock %}
+

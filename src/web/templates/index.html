@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+
+{% block titulo %}Dashboard de Estoque{% endblock %}
+
+{% block conteudo %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Visão Geral do Estoque</h1>
+    <span class="badge text-bg-secondary">{{ insumos|length }} item(ns) no catálogo</span>
+</div>
+
+<ul class="nav nav-tabs mb-4" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="aba-graficos-tab" data-bs-toggle="tab" data-bs-target="#aba-graficos"
+                type="button" role="tab" aria-controls="aba-graficos" aria-selected="true">📊 Gráficos</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="aba-busca-tab" data-bs-toggle="tab" data-bs-target="#aba-busca"
+                type="button" role="tab" aria-controls="aba-busca" aria-selected="false">🔍 Busca</button>
+    </li>
+    {% if usuario.is_admin %}
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="aba-relatorios-tab" data-bs-toggle="tab" data-bs-target="#aba-relatorios"
+                type="button" role="tab" aria-controls="aba-relatorios" aria-selected="false">📄 Relatórios</button>
+    </li>
+    {% endif %}
+</ul>
+
+<div class="tab-content" id="conteudo-dashboard">
+    <div class="tab-pane fade show active" id="aba-graficos" role="tabpanel" aria-labelledby="aba-graficos-tab">
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <div class="card bg-dark-card h-100">
+                    <div class="card-body">
+                        <h2 class="h6 text-white-50 mb-1">Total no Catálogo</h2>
+                        <span id="metric-total" class="fs-2 fw-bold">{{ total_itens }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card bg-dark-card h-100">
+                    <div class="card-body">
+                        <h2 class="h6 text-white-50 mb-1">Itens em Alerta</h2>
+                        <span id="metric-alerta" class="fs-2 fw-bold{% if total_em_alerta > 0 %} text-danger{% endif %}">{{ total_em_alerta }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card bg-dark-card h-100">
+                    <div class="card-body">
+                        <h2 class="h6 text-white-50 mb-1">Categorias Ativas</h2>
+                        <span id="metric-categorias" class="fs-2 fw-bold">{{ categorias_ativas }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    <div class="card bg-dark-card p-3 mb-4">
+        <h2 class="h6 text-white-50 mb-2">Visão Gráfica do Estoque</h2>
+        <select id="seletorGrafico" class="form-select bg-dark-card text-light border-secondary mb-4">
+            <option value="categoria">Distribuição por Categoria</option>
+            <option value="situacao">Saúde do Estoque (Normal vs Alerta)</option>
+            <option value="top5">Top 5 Maiores Volumes</option>
+        </select>
+        <div class="chart-container" style="position: relative; height: 350px; width: 100%;">
+            <canvas id="graficoDinamico"></canvas>
+        </div>
+    </div>
+</div>
+
+    <div class="tab-pane fade" id="aba-busca" role="tabpanel" aria-labelledby="aba-busca-tab">
+        <div class="card shadow-sm">
+            <div class="card-body p-0">
+                <div class="p-3 border-bottom">
+                    <input type="search" class="form-control" id="campo-busca" name="busca" value="{{ busca }}"
+                           placeholder="Buscar por código de barras ou nome..." aria-label="Buscar insumos"
+                           hx-get="/insumos/busca/ui" hx-trigger="keyup changed delay:500ms, search"
+                           hx-target="#tabela-estoque">
+                </div>
+                <div class="table-responsive" id="tabela-estoque">
+                    {% include "_tabela_insumos.html" %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if usuario.is_admin %}
+    <div class="tab-pane fade" id="aba-relatorios" role="tabpanel" aria-labelledby="aba-relatorios-tab">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h5 mb-0">Relatório Gerencial</h2>
+            <button class="btn btn-primary" onclick="gerarPDF()"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Baixar Relatório Oficial (PDF)</button>
+        </div>
+
+        <div id="relatorio-pdf" class="d-none bg-white text-dark p-4">
+            <section class="relatorio-pagina">
+                <header class="relatorio-timbrado">
+                    <img src="{{ url_for('static', path='img/logo_afya_largo.png') }}" alt="Logo Afya" height="48" class="mb-1">
+                    <p class="mb-0 small">Emitido em: <span class="relatorio-data-emissao"></span></p>
+                    <h1 class="h5 mb-0">Distribuição por Categoria</h1>
+                </header>
+                <table class="table table-bordered table-sm text-dark">
+                    <thead>
+                        <tr><th scope="col">Categoria</th><th scope="col" class="text-end">Quantidade</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in dados_categorias %}
+                        <tr>
+                            <td>{{ item.categoria }}</td>
+                            <td class="text-end">{{ item.quantidade }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="2" class="text-center">Nenhum item cadastrado.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+            <div class="html2pdf__page-break"></div>
+
+            <section class="relatorio-pagina">
+                <header class="relatorio-timbrado">
+                    <img src="{{ url_for('static', path='img/logo_afya_largo.png') }}" alt="Logo Afya" height="48" class="mb-1">
+                    <p class="mb-0 small">Emitido em: <span class="relatorio-data-emissao"></span></p>
+                    <h1 class="h5 mb-0">Saúde do Estoque</h1>
+                </header>
+                <table class="table table-bordered table-sm text-dark">
+                    <thead>
+                        <tr><th scope="col">Situação</th><th scope="col" class="text-end">Quantidade</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in dados_situacao %}
+                        <tr>
+                            <td>{{ item.situacao }}</td>
+                            <td class="text-end">{{ item.quantidade }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="2" class="text-center">Nenhum item cadastrado.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+            <div class="html2pdf__page-break"></div>
+
+            <section class="relatorio-pagina">
+                <header class="relatorio-timbrado">
+                    <img src="{{ url_for('static', path='img/logo_afya_largo.png') }}" alt="Logo Afya" height="48" class="mb-1">
+                    <p class="mb-0 small">Emitido em: <span class="relatorio-data-emissao"></span></p>
+                    <h1 class="h5 mb-0">Top 5 Volumes</h1>
+                </header>
+                <table class="table table-bordered table-sm text-dark">
+                    <thead>
+                        <tr><th scope="col">Item</th><th scope="col" class="text-end">Saldo</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in dados_top5 %}
+                        <tr>
+                            <td>{{ item.nome }}</td>
+                            <td class="text-end">{{ item.saldo }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="2" class="text-center">Nenhum item cadastrado.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Gráfico de Estoque (Chart.js): alternância dinâmica entre "categoria", "situacao" e
+    // "top5". Os dados são agregados no backend e injetados com segurança via `tojson`;
+    // a cor de destaque é a institucional --afya-magenta com tons de roxo/cinza.
+    (function () {
+        const dadosCategorias = {{ dados_categorias | default({}) | tojson }};
+        const dadosSituacao = {{ dados_situacao | default({}) | tojson }};
+        const dadosTop5 = {{ dados_top5 | default({}) | tojson }};
+        let meuGrafico = null;
+
+        // hx-boost reexecuta este script a cada navegação para "/": o gráfico antigo
+        // (preso ao canvas removido) é destruído antes de se recriar o novo.
+        if (window.graficoDinamicoInstance) {
+            window.graficoDinamicoInstance.destroy();
+            window.graficoDinamicoInstance = null;
+        }
+
+        function renderizarGrafico(tipo) {
+            if (meuGrafico) meuGrafico.destroy();
+
+            const canvas = document.getElementById('graficoDinamico');
+            if (!canvas || typeof Chart === 'undefined') return;
+            const ctx = canvas.getContext('2d');
+
+            const magenta = getComputedStyle(document.documentElement)
+                .getPropertyValue('--afya-magenta').trim() || '#E3006F';
+            const paleta = [magenta, '#9C27B0', '#7E57C2', '#9575CD', '#B388FF', '#757575', '#4E342E'];
+
+            let dados, labels, titulo;
+            if (tipo === 'situacao') {
+                dados = dadosSituacao;
+                labels = dados.map(function (d) { return d.situacao; });
+                titulo = 'Saúde do Estoque';
+            } else if (tipo === 'top5') {
+                dados = dadosTop5;
+                labels = dados.map(function (d) { return d.nome; });
+                titulo = 'Top 5 Maiores Volumes';
+            } else {
+                dados = dadosCategorias;
+                labels = dados.map(function (d) { return d.categoria; });
+                titulo = 'Distribuição por Categoria';
+            }
+
+            const valores = dados.map(function (d) {
+                return tipo === 'top5' ? d.saldo : d.quantidade;
+            });
+
+            // Container anti-distorção: `maintainAspectRatio: false` + altura fixa do wrap.
+            meuGrafico = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: titulo,
+                        data: valores,
+                        backgroundColor: paleta.slice(0, labels.length),
+                        borderColor: 'rgba(255, 255, 255, 0.35)',
+                        borderWidth: 1,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: tipo === 'top5' ? 'y' : 'x',
+                    plugins: {
+                        legend: { display: false },
+                        title: {
+                            display: true,
+                            text: titulo,
+                            color: '#F8F9FA',
+                            font: { size: 14, weight: 'bold' }
+                        },
+                        tooltip: {
+                            backgroundColor: '#2C3034',
+                            titleColor: '#F8F9FA',
+                            bodyColor: '#F8F9FA'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { precision: 0, color: '#F8F9FA' },
+                            grid: { color: 'rgba(255, 255, 255, 0.08)' }
+                        },
+                        x: {
+                            ticks: { color: '#F8F9FA' },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+            window.graficoDinamicoInstance = meuGrafico;
+        }
+
+        const seletor = document.getElementById('seletorGrafico');
+        if (seletor) {
+            seletor.addEventListener('change', function (e) {
+                renderizarGrafico(e.target.value);
+            });
+            renderizarGrafico(seletor.value);
+        }
+    })();
+
+    // PDF timbrado (html2pdf.js): gera o relatório a partir das TABELAS HTML puras de
+    // #relatorio-pdf (uma página por bloco com quebra html2pdf__page-break). O contêiner
+    // é revelado só durante a geração e volta a ficar oculto logo em seguida.
+    function gerarPDF() {
+        var relatorio = document.getElementById('relatorio-pdf');
+        if (!relatorio || typeof html2pdf === 'undefined') return;
+
+        // Preenche a data/hora de emissão do timbre de cada página do relatório.
+        var agora = new Date().toLocaleString('pt-BR');
+        document.querySelectorAll('.relatorio-data-emissao').forEach(function (span) {
+            span.textContent = agora;
+        });
+
+        relatorio.classList.remove('d-none');
+        var configuracao = {
+            margin: 10,
+            filename: 'relatorio_estoque.pdf',
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+        html2pdf().set(configuracao).from(relatorio).save().then(
+            function () { relatorio.classList.add('d-none'); },
+            function () { relatorio.classList.add('d-none'); }
+        );
+    }
+</script>
+{% endblock %}

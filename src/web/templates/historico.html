@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block titulo %}Histórico Global{% endblock %}
+
+{% block conteudo %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>Histórico Global</h1>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-striped align-middle mb-0" id="tabela-historico-geral">
+                <thead class="table-dark">
+                    <tr>
+                        <th scope="col" class="text-center align-middle">Data/Hora</th>
+                        <th scope="col" class="text-center align-middle">Tipo</th>
+                        <th scope="col" class="text-center align-middle">Quantidade</th>
+                        <th scope="col" class="text-start align-middle">Usuário</th>
+                        <th scope="col" class="text-start align-middle">Nome do Item</th>
+                        <th scope="col" class="text-start align-middle">Observações</th>
+                        <th scope="col" class="text-center align-middle">Nota Fiscal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for linha in linhas %}
+                    <tr>
+                        <td class="text-center align-middle">{{ linha.criado_em }}</td>
+                        <td class="text-center align-middle">
+                            <span class="badge text-bg-{{ 'success' if linha.tipo == 'Entrada' else 'danger' }}">
+                                <i class="bi {{ 'bi-plus-lg' if linha.tipo == 'Entrada' else 'bi-dash-lg' }} me-1" aria-hidden="true"></i>{{ linha.tipo }}
+                            </span>
+                        </td>
+                        <td class="text-center align-middle">{{ linha.quantidade }}</td>
+                        <td class="text-start align-middle">{{ linha.usuario }}</td>
+                        <td class="text-start align-middle"><a href="#" class="text-decoration-none text-info" hx-get="/insumos/{{ linha.codigo_barras }}/detalhes/ui" hx-target="#modal-generico" hx-swap="innerHTML">{{ linha.nome_item }}</a> <code>{{ linha.codigo_barras }}</code></td>
+                        <td class="text-start align-middle">{{ linha.observacoes }}</td>
+                        <td class="text-center align-middle">
+                            {% set nota = linha.nota_fiscal or "" %}
+                            {% if nota.isascii() and nota.isdigit() and nota | length == 44 %}
+                                <span class="badge text-bg-info d-inline-block mb-1" title="Chave de acesso da NFe (44 dígitos)">{{ nota[:12] }}...{{ nota[-4:] }}</span>
+                                <a href="https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary" title="Consultar a chave no portal nacional da SEFAZ"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">SEFAZ</span></a>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="copiarChaveNFe('{{ nota }}')" title="Copiar a chave completa da NFe"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copiar</button>
+                            {% else %}
+                                {{ linha.nota_fiscal or "—" }}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">Nenhuma movimentação registrada.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

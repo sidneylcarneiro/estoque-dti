@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block titulo %}Usuários{% endblock %}
+
+{% block conteudo %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0"><i class="bi bi-people me-2" aria-hidden="true"></i>Usuários</h1>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modal-novo-usuario"
+            title="Cadastrar um novo usuário">
+        <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Novo usuário
+    </button>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive" id="area-usuarios">
+            {% include "_tabela_usuarios.html" %}
+        </div>
+    </div>
+</div>
+
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div id="toast-area"></div>
+</div>
+
+<div class="modal fade" id="modal-novo-usuario" tabindex="-1" aria-labelledby="modal-novo-usuario-titulo" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="form-novo-usuario"
+              hx-post="/usuarios"
+              hx-target="#area-usuarios"
+              hx-swap="innerHTML"
+              hx-on::after-request="if (event.detail.successful && [200, 201].includes(event.detail.xhr.status)) { bootstrap.Modal.getOrCreateInstance(this.closest('.modal')).hide(); this.reset(); }">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="modal-novo-usuario-titulo">Cadastrar usuário</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+                <div id="alerta-novo-usuario" class="mb-3"></div>
+                <p class="text-muted small">A senha inicial será <code>mudar@123</code>. O usuário deverá trocá-la no primeiro login.</p>
+                <div class="mb-3">
+                    <label for="novo-username" class="form-label">Usuário (login)</label>
+                    <input type="text" class="form-control" id="novo-username" name="username" maxlength="100" required>
+                </div>
+                <div class="mb-3">
+                    <label for="novo-nome" class="form-label">Nome completo</label>
+                    <input type="text" class="form-control" id="novo-nome" name="nome_completo" maxlength="255" required>
+                </div>
+                <div class="mb-3">
+                    <label for="is_admin" class="form-label">Nível de Acesso</label>
+                    <select name="is_admin" id="is_admin" class="form-select" required>
+                        <option value="false">Usuário Comum (Apenas Estoque e Histórico)</option>
+                        <option value="true">Administrador (Acesso Total)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Cadastrar</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Com hx-boost este script roda a cada navegação: a guarda evita listeners duplicados.
+    if (!window.estoqueUsuariosIniciado) {
+        window.estoqueUsuariosIniciado = true;
+
+        // Limpa o alerta de erro anterior ao reabrir o modal.
+        document.getElementById('modal-novo-usuario').addEventListener('show.bs.modal', function () {
+            document.getElementById('alerta-novo-usuario').innerHTML = '';
+        });
+    }
+</script>
+{% endblock %}

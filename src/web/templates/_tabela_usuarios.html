@@ -1,0 +1,41 @@
+<table class="table table-hover align-middle mb-0" id="tabela-usuarios">
+    <thead class="table-light">
+        <tr>
+            <th>Usuário</th>
+            <th>Nome completo</th>
+            <th>Papel</th>
+            <th>Troca de senha</th>
+            <th class="text-end">Ações</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for u in usuarios %}
+        <tr>
+            <td><code>{{ u.username }}</code></td>
+            <td>{{ u.nome_completo }}</td>
+            <td>{% if u.is_admin %}<span class="badge bg-primary">Administrador</span>{% else %}<span class="badge bg-secondary">Comum</span>{% endif %}</td>
+            <td>{% if u.precisa_trocar_senha %}<span class="badge text-bg-warning">Pendente</span>{% else %}<span class="badge text-bg-light">OK</span>{% endif %}</td>
+            <td class="text-end">
+                {% if u.username != "admin" %}
+                <button type="button" class="btn btn-sm btn-outline-danger"
+                        hx-post="/usuarios/{{ u.username }}/reset"
+                        hx-target="#toast-area"
+                        hx-swap="innerHTML"
+                        hx-confirm="Resetar a senha de {{ u.username }} para a senha padrão?"
+                        title="Resetar a senha de {{ u.username }} para a senha padrão">
+                    <i class="bi bi-key me-1" aria-hidden="true"></i>Resetar Senha
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger"
+                        hx-delete="/usuarios/{{ u.username }}"
+                        hx-target="#area-usuarios"
+                        hx-swap="innerHTML"
+                        hx-confirm="Excluir o usuário {{ u.username }}?"
+                        title="Excluir o usuário {{ u.username }}">
+                    <i class="bi bi-trash me-1" aria-hidden="true"></i>Excluir
+                </button>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>

@@ -1,0 +1,189 @@
+/* Ajustes visuais do sistema (complementa o Bootstrap 5). */
+
+/* Paleta institucional Afya Unigranrio – Tema Escuro Fixo */
+:root {
+    --afya-magenta: #E3006F;
+    --afya-degrade-inicio: #2b1154;
+    --afya-degrade-fim: #b8005b;
+    --bg-dark-card: #2C3034;
+    --border-dark-subtle: #3D4145;
+    --text-dark-base: #F8F9FA;
+}
+
+body {
+    min-height: 100vh;
+    background: linear-gradient(135deg, var(--afya-degrade-inicio) 0%, var(--afya-degrade-fim) 100%);
+    background-attachment: fixed;
+    color: var(--text-dark-base);
+}
+
+/* Com hx-boost o <main> é recriado a cada navegação: a página entra com um leve fade. */
+main {
+    animation: entrada-pagina 0.25s ease-out;
+}
+
+@keyframes entrada-pagina {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* Cards, modais e dropdowns com fundo cinza escuro institucional e bordas sutis. */
+.card,
+.modal-content,
+.dropdown-menu {
+    background-color: var(--bg-dark-card);
+    color: var(--text-dark-base);
+    border: 1px solid var(--border-dark-subtle);
+}
+
+/* Botão primário com cor sólida institucional Afya. */
+.btn-primary {
+    background-color: var(--afya-magenta);
+    border: none;
+    color: white;
+}
+
+.btn-primary:hover {
+    background-color: var(--afya-magenta);
+    border: none;
+    color: white;
+    filter: brightness(0.9);
+}
+
+.btn-primary:focus,
+.btn-primary.focus {
+    background-color: var(--afya-magenta);
+    border: none;
+    color: white;
+    box-shadow: 0 0 0 0.25rem rgba(227, 0, 111, 0.5);
+}
+
+/* Badge com cor sólida institucional Afya. */
+.badge {
+    background-color: var(--afya-magenta);
+    color: white;
+}
+
+/* Logotipo/título da navbar com cor sólida magenta. */
+.navbar-brand {
+    color: var(--afya-magenta);
+}
+
+/* Links ativos da navbar com fundo sólido magenta e texto branco. */
+.navbar .nav-link.active {
+    background-color: var(--afya-magenta);
+    color: white;
+    border-radius: 0.375rem;
+}
+
+/* Transições suaves nos elementos interativos. */
+.btn,
+.nav-link,
+.dropdown-item,
+.card {
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease,
+        box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.btn:active {
+    transform: scale(0.97);
+}
+
+.navbar .nav-link {
+    border-radius: 0.375rem;
+    padding-inline: 0.75rem;
+}
+
+.dropdown-menu {
+    animation: entrada-menu 0.15s ease-out;
+}
+
+@keyframes entrada-menu {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.avatar-usuario {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background-color: var(--afya-magenta);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    main,
+    .dropdown-menu {
+        animation: none;
+    }
+
+    .btn,
+    .nav-link,
+    .dropdown-item,
+    .card {
+        transition: none;
+    }
+
+    .btn:active {
+        transform: none;
+    }
+}
+
+#tabela-insumos code {
+    font-size: 0.9rem;
+}
+
+#tabela-insumos th {
+    white-space: nowrap;
+}
+
+/* Relatório PDF (html2pdf): tabelas com texto e bordas escuras sobre fundo branco,
+   para não herdar as cores do tema escuro do sistema (data-bs-theme="dark"). */
+#relatorio-pdf .table {
+    color: #212529;
+    background-color: #fff;
+    border-color: #212529;
+}
+
+#relatorio-pdf .table-bordered > :not(caption) > * {
+    border-color: #212529;
+}
+
+#relatorio-pdf .table th {
+    background-color: #f8f9fa;
+    color: #212529;
+}
+
+/* Indicador de carregamento das requisições HTMX (ex.: spinner da consulta de EAN na Entrada). */
+/* O HTMX já injeta ".htmx-indicator { opacity: 0 }" e o ".htmx-request" durante a requisição;
+   aqui o display é controlado junto para o spinner não ocupar espaço em repouso e a opacidade
+   ganha transição nos dois sentidos (entrada e saída), sem conflitar com as regras do HTMX. */
+.htmx-indicator {
+    display: none;
+    opacity: 0;
+    transition: opacity 200ms ease-in;
+}
+
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+    display: inline-block;
+    opacity: 1;
+}

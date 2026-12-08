@@ -1,0 +1,25 @@
+name: Deploy para producao
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    defaults:
+      run:
+        working-directory: C:\Users\User\programa\estoque
+        shell: powershell
+
+    steps:
+      - name: Atualizar codigo no servidor
+        run: git pull origin main
+
+      - name: Reconstruir e subir os containers
+        run: docker compose up -d --build
+
+      - name: Validar testes (pytest --cov)
+        run: docker compose exec -T web pytest --cov=src

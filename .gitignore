@@ -1,0 +1,26 @@
+# Ambiente
+.env
+
+# Arquivos de upload (mantenha apenas o .gitkeep)
+uploads/*
+!uploads/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+
+# Testes / cobertura
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Ambiente virtual (o venv local usa a pasta "venv")
+.venv/
+venv/
+
+# Logs
+*.log
+
+# Sistema
+.DS_Store
+Thumbs.db

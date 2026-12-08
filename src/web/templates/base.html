@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}Gestão de Insumos{% endblock %} | DTI</title>
+    <!-- Respostas de negócio 400/404/409/422 trazem alertas em HTML: o HTMX deve exibi-las em vez de descartá-las. -->
+    <meta name="htmx-config" content='{"responseHandling": [{"code": "204", "swap": false}, {"code": "[23]..", "swap": true}, {"code": "(400|404|409|422)", "swap": true, "error": false}, {"code": "[45]..", "swap": false, "error": true}]}'>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+          integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
+    <link rel="icon" href="{{ url_for('static', path='img/logo_afya_quadrado.png') }}" type="image/png">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    <script src="https://unpkg.com/htmx.org@2.0.4"
+            integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous" defer></script>
+    <!-- Gráficos do Dashboard Gerencial (barras de estoque por categoria). -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Geração de PDF no navegador (relatório oficial timbrado da aba de relatórios). -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script>
+        // Fecha qualquer dropdown aberto antes da troca de página para evitar que ele fique travado aberto.
+        document.addEventListener('htmx:beforeSwap', function (evt) {
+            var dropdowns = document.querySelectorAll('.dropdown-menu.show');
+            dropdowns.forEach(function (el) {
+                el.classList.remove('show');
+            });
+        });
+    </script>
+
+    <script>
+        function selecionarInsumo(codigo, nome, saldo) {
+            // 1) Atualizar o input hidden de código de barras do formulário atual
+            var hidden = document.querySelector('input[type="hidden"][name="codigo_barras"]');
+            if (hidden) {
+                hidden.value = codigo;
+            }
+
+            // 2) Atualizar o resumo na tela
+            var resumo = document.getElementById('resumo-item-local');
+            if (resumo) {
+                resumo.innerHTML = '<div class="text-success fw-bold">Item: ' + nome + ' (Saldo: ' + saldo + ')</div>';
+            }
+
+            // 3) Limpar busca e dropdown
+            var busca = document.querySelector('input[name="termo_busca"]');
+            if (busca) {
+                busca.value = '';
+            }
+            var dropdown = document.getElementById('dropdown-busca-local');
+            if (dropdown) {
+                dropdown.innerHTML = '';
+            }
+
+            // 4) Mover o foco para o campo de quantidade
+            var quantidade = document.querySelector('input[name="quantidade"]');
+            if (quantidade) {
+                quantidade.focus();
+            }
+        }
+    </script>
+
+    <script>
+        // Copia a chave de acesso da NFe (44 dígitos) para a área de transferência,
+        // permitindo colar no portal da SEFAZ sem digitar a chave manualmente.
+        // Mantido no <head> porque, com hx-boost, apenas o <body> é trocado nas navegações.
+        function copiarChaveNFe(chave) {
+            navigator.clipboard.writeText(chave).then(
+                function () { /* chave copiada com sucesso */ },
+                function (erro) { console.error("Falha ao copiar a chave da NFe", erro); }
+            );
+        }
+    </script>
+</head>
+<body class="bg-light" hx-boost="true">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top shadow-sm mb-4">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="/">
+                <img src="/static/img/logo_afya_largo.png" alt="Afya" height="36" class="d-none d-sm-inline-block">
+                <img src="/static/img/logo_afya_quadrado.png" alt="A" height="36" class="d-inline-block d-sm-none">
+            </a>
+            {% if usuario %}
+            {% set partes = usuario.nome_completo.split() %}
+            {% set iniciais = (partes[0][:1] ~ (partes[-1][:1] if partes|length > 1 else ''))|upper %}
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu-principal"
+                    aria-controls="menu-principal" aria-expanded="false" aria-label="Abrir menu">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="menu-principal">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    <li class="nav-item">
+                        <a class="nav-link{% if request.url.path == '/' %} active{% endif %}" href="/" hx-boost="true"
+                           {% if request.url.path == '/' %}aria-current="page"{% endif %}>📦 Estoque</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link{% if request.url.path == '/entrada' %} active{% endif %}" href="/entrada" hx-boost="true"
+                           {% if request.url.path == '/entrada' %}aria-current="page"{% endif %}>📥 Dar Entrada</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link{% if request.url.path == '/saida' %} active{% endif %}" href="/saida" hx-boost="true"
+                           {% if request.url.path == '/saida' %}aria-current="page"{% endif %}>📤 Dar Saída</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link{% if request.url.path == '/historico' %} active{% endif %}" href="/historico" hx-boost="true"
+                           {% if request.url.path == '/historico' %}aria-current="page"{% endif %}>🕒 Histórico Global</a>
+                    </li>
+                    {% if usuario.is_admin %}
+                    <li class="nav-item">
+                        <a class="nav-link{% if request.url.path == '/usuarios' %} active{% endif %}" href="/usuarios"
+                           {% if request.url.path == '/usuarios' %}aria-current="page"{% endif %}>👥 Gestão de Usuários</a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <div class="dropdown">
+                    <button class="btn btn-outline-light d-flex align-items-center gap-2 dropdown-toggle" type="button"
+                            data-bs-toggle="dropdown" aria-expanded="false" title="Menu do usuário"
+                            aria-label="Menu do usuário {{ usuario.nome_completo }}">
+                        <span class="avatar-usuario" aria-hidden="true">{{ iniciais }}</span>
+                        <span class="text-start lh-sm">
+                            <span class="d-block small fw-semibold">{{ usuario.nome_completo }}</span>
+                            <span class="d-block small text-white-50">{{ 'Administrador' if usuario.is_admin else 'Usuário' }}</span>
+                        </span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2">
+                        <li class="dropdown-header">Conectado como <strong>{{ usuario.username }}</strong></li>
+                        <li><a class="dropdown-item" href="/perfil">👤 Meu Perfil</a></li>
+                        <li><a class="dropdown-item" href="/usuarios/alterar-senha">⚙️ Alterar Senha</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item text-danger" href="/logout">🚪 Sair</a></li>
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </nav>
+
+    <main class="container-fluid px-4">
+        {% block conteudo %}{% endblock %}
+    </main>
+
+    <!-- Recebe conteúdos de modais injetados via HTMX (ex.: detalhes do insumo). -->
+    <div id="modal-generico" aria-hidden="true"></div>
+
+    <script>
+        // Remove backdrops órfãos deixados quando um modal some sem passar pelo ciclo de hide() do Bootstrap
+        // (ex.: o HTMX trocou o elemento antes do fechamento). Não age se algum modal ainda estiver aberto
+        // e espera a transição de fade terminar para não cortar o backdrop de um modal que está fechando.
+        if (!window.estoqueBackdropIniciado) {
+            window.estoqueBackdropIniciado = true;
+            document.addEventListener('htmx:afterSwap', function () {
+                setTimeout(function () {
+                    if (document.querySelector('.modal.show')) return;
+                    document.querySelectorAll('.modal-backdrop').forEach(function (backdrop) { backdrop.remove(); });
+                    document.body.classList.remove('modal-open');
+                    document.body.style.removeProperty('overflow');
+                    document.body.style.removeProperty('padding-right');
+                }, 400);
+            });
+        }
+    </script>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

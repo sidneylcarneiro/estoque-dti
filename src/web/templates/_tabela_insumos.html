@@ -1,0 +1,38 @@
+<table class="table table-sm table-striped align-middle mb-0" id="tabela-insumos">
+    <thead class="table-dark">
+        <tr>
+            <th scope="col" class="text-center align-middle">Código de barras</th>
+            <th scope="col" class="text-start align-middle">Nome</th>
+            <th scope="col" class="text-center align-middle">Categoria</th>
+            <th scope="col" class="text-center align-middle">Estoque Mínimo</th>
+            <th scope="col" class="text-center align-middle">Saldo Atual</th>
+            <th scope="col" class="text-center align-middle">Situação</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for insumo in insumos %}
+        <tr>
+            <td class="text-center align-middle"><code>{{ insumo.codigo_barras }}</code></td>
+            <td class="text-start align-middle">
+                <a href="#" class="text-decoration-none text-info" hx-get="/insumos/{{ insumo.codigo_barras }}/detalhes/ui" hx-target="#modal-generico" hx-swap="innerHTML" title="Ver detalhes de {{ insumo.nome }}">
+                    {{ insumo.nome }}
+                </a>
+            </td>
+            <td class="text-center align-middle">{{ insumo.categoria }}</td>
+            <td class="text-center align-middle">{{ insumo.estoque_minimo }}</td>
+            <td class="text-center align-middle fw-semibold">{{ insumo.saldo }}</td>
+            <td class="text-center align-middle">
+                {% if insumo.abaixo_do_minimo %}
+                <span class="badge text-bg-danger"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Abaixo do mínimo</span>
+                {% else %}
+                <span class="badge text-bg-success"><i class="bi bi-check2 me-1" aria-hidden="true"></i>OK</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="6" class="text-center text-muted py-4">{% if busca %}Nenhum insumo encontrado.{% else %}Nenhum insumo cadastrado.{% endif %}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
