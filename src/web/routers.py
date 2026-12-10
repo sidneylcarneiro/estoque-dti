@@ -12,7 +12,12 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from src.domain.exceptions import EstoqueInsuficienteError, InsumoNaoEncontradoError
+from src.domain.categorias import CATEGORIAS_PADRONIZADAS
+from src.domain.exceptions import (
+    EstoqueInsuficienteError,
+    InsumoComSaldoError,
+    InsumoNaoEncontradoError,
+)
 from src.domain.insumo import Insumo
 from src.domain.movimentacao import Movimentacao, TipoMovimentacao
 from src.domain.usuario import Usuario
@@ -22,9 +27,11 @@ from src.use_cases.cadastrar_novo_insumo import CadastrarNovoInsumo
 from src.use_cases.consultar_historico_insumo import ConsultarHistoricoInsumo
 from src.use_cases.consultar_insumo import ConsultarInsumo
 from src.use_cases.deletar_insumo import DeletarInsumo
+from src.use_cases.editar_insumo import EditarInsumo
 from src.use_cases.listar_insumos import ListarInsumos
 from src.use_cases.registrar_entrada_de_estoque import RegistrarEntradaDeEstoque
 from src.use_cases.registrar_saida_para_uso import RegistrarSaidaParaUso
+from src.web.alertas import hx_trigger_mostrar_alerta
 from src.web.dependencias import exigir_senha_atualizada
 
 router = APIRouter(prefix="/insumos", tags=["Insumos"], dependencies=[Depends(exigir_senha_atualizada)])
@@ -206,6 +213,108 @@ def detalhes_insumo_ui(
             "notas_fiscais": [m for m in movimentacoes if m.dados_nota],
         },
     )
+
+
+@router.get("/{codigo_barras}/editar/ui", response_class=HTMLResponse)
+def editar_insumo_ui(
+    request: Request,
+    codigo_barras: str,
+    repositorio: InsumoRepositoryInterface = Depends(get_repositorio),
+) -> HTMLResponse:
+    """Modal HTMX de edição do insumo, pré-preenchido com os dados atuais."""
+    try:
+        insumo = ConsultarInsumo(repositorio).executar(codigo_barras=codigo_barras)
+    except InsumoNaoEncontradoError:
+        html = '<div class="alert alert-danger mb-0" role="alert">⚠️ Insumo não encontrado.</div>'
+        return HTMLResponse(html, status_code=404)
+    return templates.TemplateResponse(
+        request,
+        "_editar_insumo_modal.html",
+        {
+            "insumo": insumo,
+            "categorias_padronizadas": CATEGORIAS_PADRONIZADAS,
+        },
+    )
+
+
+@router.post("/editar", response_class=HTMLResponse)
+def editar_insumo(
+    request: Request,
+    codigo_barras: str = Form(""),
+    nome: Optional[str] = Form(None),
+    categoria: Optional[str] = Form(None),
+    estoque_minimo: Optional[int] = Form(None),
+    usuario: Usuario = Depends(exigir_senha_atualizada),
+    repositorio: InsumoRepositoryInterface = Depends(get_repositorio),
+) -> HTMLResponse:
+    """Salva as alterações de um insumo e devolve a tabela atualizada de volta ao HTMX."""
+    try:
+        EditarInsumo(repositorio).executar(
+            codigo_barras=codigo_barras,
+            nome=nome or "",
+            categoria=categoria or "",
+            estoque_minimo=estoque_minimo or 0,
+        )
+    except (InsumoNaoEncontradoError, ValueError) as erro:
+        alerta = templates.TemplateResponse(
+            request,
+            "_alerta.html",
+            {"mensagem": str(erro)},
+            status_code=422,
+        )
+        alerta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+            "error", "Erro ao editar insumo", str(erro)
+        )
+        return alerta
+    resposta = _tabela_ui(request, repositorio)
+    resposta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+        "success",
+        "Insumo atualizado",
+        f"Os dados de {codigo_barras} foram atualizados com sucesso.",
+        limpar_form_id="form-editar-insumo",
+    )
+    return resposta
+
+
+@router.delete("/{codigo_barras}/excluir/ui", response_class=HTMLResponse)
+def excluir_insumo_ui(
+    request: Request,
+    codigo_barras: str,
+    usuario: Usuario = Depends(exigir_senha_atualizada),
+    repositorio: InsumoRepositoryInterface = Depends(get_repositorio),
+) -> HTMLResponse:
+    """Soft delete via UI (HTMX): devolve a tabela atualizada e o pop-up de confirmação."""
+    try:
+        DeletarInsumo(repositorio).executar(codigo_barras=codigo_barras)
+    except InsumoComSaldoError as erro:
+        alerta = templates.TemplateResponse(
+            request,
+            "_alerta.html",
+            {"mensagem": str(erro)},
+            status_code=422,
+        )
+        alerta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+            "error", "Exclusão não permitida", str(erro)
+        )
+        return alerta
+    except InsumoNaoEncontradoError as erro:
+        alerta = templates.TemplateResponse(
+            request,
+            "_alerta.html",
+            {"mensagem": str(erro)},
+            status_code=404,
+        )
+        alerta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+            "error", "Insumo não encontrado", str(erro)
+        )
+        return alerta
+    resposta = _tabela_ui(request, repositorio)
+    resposta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+        "success",
+        "Insumo excluído",
+        f'O insumo {codigo_barras} foi excluído. O código de barras foi liberado para novos cadastros.',
+    )
+    return resposta
 
 
 @router.delete("/{codigo_barras}", status_code=204)

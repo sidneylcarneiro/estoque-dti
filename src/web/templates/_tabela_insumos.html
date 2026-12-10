@@ -7,6 +7,7 @@
             <th scope="col" class="text-center align-middle">Estoque Mínimo</th>
             <th scope="col" class="text-center align-middle">Saldo Atual</th>
             <th scope="col" class="text-center align-middle">Situação</th>
+            <th scope="col" class="text-center align-middle">Ações</th>
         </tr>
     </thead>
     <tbody>
@@ -28,10 +29,16 @@
                 <span class="badge text-bg-success"><i class="bi bi-check2 me-1" aria-hidden="true"></i>OK</span>
                 {% endif %}
             </td>
+            <td class="text-center align-middle">
+                <div class="d-flex justify-content-center gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-primary" title="Editar {{ insumo.nome }}" aria-label="Editar {{ insumo.nome }}" hx-get="/insumos/{{ insumo.codigo_barras }}/editar/ui" hx-target="#modal-generico" hx-swap="innerHTML"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" title="Excluir {{ insumo.nome }}" aria-label="Excluir {{ insumo.nome }}" onclick="confirmarExclusaoInsumo('{{ insumo.codigo_barras }}')"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                </div>
+            </td>
         </tr>
         {% else %}
         <tr>
-            <td colspan="6" class="text-center text-muted py-4">{% if busca %}Nenhum insumo encontrado.{% else %}Nenhum insumo cadastrado.{% endif %}</td>
+            <td colspan="7" class="text-center text-muted py-4">{% if busca %}Nenhum insumo encontrado.{% else %}Nenhum insumo cadastrado.{% endif %}</td>
         </tr>
         {% endfor %}
     </tbody>

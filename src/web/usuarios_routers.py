@@ -12,6 +12,7 @@ from src.interfaces.usuario_repository import UsuarioRepositoryInterface
 from src.use_cases.cadastrar_usuario import CadastrarUsuario
 from src.use_cases.deletar_usuario import DeletarUsuario
 from src.use_cases.resetar_senha import ResetarSenha
+from src.web.alertas import hx_trigger_mostrar_alerta
 from src.web.dependencias import (
     exigir_admin,
     obter_repositorio_usuarios,
@@ -60,22 +61,37 @@ def cadastrar_usuario(
             is_admin=is_admin,
         )
     except UsuarioJaExisteError as erro:
-        return templates.TemplateResponse(
+        alerta = templates.TemplateResponse(
             request,
             "_alerta.html",
             {"mensagem": str(erro)},
             status_code=409,
             headers={"HX-Retarget": "#alerta-novo-usuario"},
         )
+        alerta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+            "error", "Falha ao cadastrar", str(erro)
+        )
+        return alerta
     except ValueError as erro:
-        return templates.TemplateResponse(
+        alerta = templates.TemplateResponse(
             request,
             "_alerta.html",
             {"mensagem": str(erro)},
             status_code=422,
             headers={"HX-Retarget": "#alerta-novo-usuario"},
         )
-    return _tabela(request, repositorio)
+        alerta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+            "error", "Falha ao cadastrar", str(erro)
+        )
+        return alerta
+    resposta = _tabela(request, repositorio)
+    resposta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+        "success",
+        "Usuário cadastrado",
+        f"Usuário {username} criado. Senha inicial provisória: {SENHA_PADRAO}.",
+        limpar_form_id="form-novo-usuario",
+    )
+    return resposta
 
 
 @router.post("/{username}/reset", response_class=HTMLResponse)
@@ -94,11 +110,18 @@ def resetar_senha(
         return templates.TemplateResponse(
             request, "_alerta.html", {"mensagem": str(erro)}, status_code=404
         )
-    return templates.TemplateResponse(
+    resposta = templates.TemplateResponse(
         request,
         "_toast.html",
         {"mensagem": f"Senha resetada para {SENHA_PADRAO}"},
     )
+    resposta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+        "success",
+        "Senha resetada",
+        f"Senha do usuário {username} redefinida para {SENHA_PADRAO}. "
+        "Troca obrigatória no próximo login.",
+    )
+    return resposta
 
 
 @router.delete("/{username}", response_class=HTMLResponse)
@@ -117,4 +140,10 @@ def _deletar_usuario(
         return templates.TemplateResponse(
             request, "_alerta.html", {"mensagem": str(erro)}, status_code=404
         )
-    return _tabela(request, repositorio)
+    resposta = _tabela(request, repositorio)
+    resposta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+        "success",
+        "Usuário excluído",
+        f"O usuário {username} foi desativado e não pode mais acessar o sistema.",
+    )
+    return resposta

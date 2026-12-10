@@ -276,3 +276,40 @@ def test_gerar_pdf_gera_tabelas_em_vez_de_capturar_canvas(cliente, logar, usuari
     assert "relatorio-data-emissao" in trecho_pdf
     assert "toDataURL" not in trecho_pdf
     assert "graficoDinamico" not in trecho_pdf
+
+
+# ---------- SweetAlert2 e alertas modernos ----------
+
+
+def test_base_carrega_sweetalert2_do_cdn(cliente, logar):
+    logar("joao")
+
+    texto = cliente.get("/").text
+
+    assert 'src="https://cdn.jsdelivr.net/npm/sweetalert2@11"' in texto
+
+
+def test_base_tem_listener_global_mostrar_alerta(cliente, logar):
+    logar("joao")
+
+    texto = cliente.get("/").text
+
+    assert "document.body.addEventListener('mostrarAlerta'" in texto
+    assert "Swal.fire({" in texto
+    assert "confirmButtonText: 'OK'" in texto
+    assert "background: '#1e1e24'" in texto
+    assert "color: '#fff'" in texto
+    assert "limparFormId" in texto
+    assert "form.reset()" in texto
+
+
+def test_base_tem_funcao_de_confirmacao_de_exclusao_sweetalert(cliente, logar):
+    logar("joao")
+
+    texto = cliente.get("/").text
+
+    assert "function confirmarExclusaoInsumo(codigo)" in texto
+    assert "htmx.ajax('DELETE'" in texto
+    assert "/excluir/ui" in texto
+    assert "showCancelButton" in texto
+

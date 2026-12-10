@@ -16,6 +16,8 @@
             integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
             integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous" defer></script>
+    <!-- Pop-ups modernos (SweetAlert2) acionados pelos alertas HTMX do backend. -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <!-- Gráficos do Dashboard Gerencial (barras de estoque por categoria). -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Geração de PDF no navegador (relatório oficial timbrado da aba de relatórios). -->
@@ -158,6 +160,59 @@
                     document.body.style.removeProperty('padding-right');
                 }, 400);
             });
+        }
+    </script>
+
+    <script>
+        // Listener global dos alertas modernos (SweetAlert2). O backend responde com o
+        // header HX-Trigger {"mostrarAlerta": {...}}, que o HTMX converte no evento
+        // customizado "mostrarAlerta" disparado no body. Em sucesso com limparFormId,
+        // o formulário indicado é limpo automaticamente.
+        if (!window.estoqueAlertasIniciado) {
+            window.estoqueAlertasIniciado = true;
+
+            document.body.addEventListener('mostrarAlerta', function (event) {
+                var dados = event.detail;
+                if (!dados || typeof Swal === 'undefined') return;
+                Swal.fire({
+                    icon: dados.tipo === 'success' ? 'success' : 'error',
+                    title: dados.titulo,
+                    text: dados.mensagem,
+                    confirmButtonText: 'OK',
+                    background: '#1e1e24',
+                    color: '#fff'
+                });
+                if (dados.tipo === 'success' && dados.limparFormId) {
+                    var form = document.getElementById(dados.limparFormId);
+                    if (form && typeof form.reset === 'function') {
+                        form.reset();
+                    }
+                }
+            });
+
+            // Confirmação de exclusão de insumo via SweetAlert2 (soft delete).
+            function confirmarExclusaoInsumo(codigo) {
+                if (typeof Swal === 'undefined' || typeof htmx === 'undefined') return;
+                Swal.fire({
+                    title: 'Excluir insumo?',
+                    text: 'Esta ação remove o item ' + codigo + ' do estoque. O código de barras será liberado para novos cadastros.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Excluir',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#dc3545',
+                    background: '#1e1e24',
+                    color: '#fff'
+                }).then(function (resultado) {
+                    if (resultado.isConfirmed) {
+                        htmx.ajax('DELETE', '/insumos/' + encodeURIComponent(codigo) + '/excluir/ui', {
+                            target: '#tabela-estoque',
+                            swap: 'innerHTML'
+                        });
+                    }
+                });
+            }
+            window.confirmarExclusaoInsumo = confirmarExclusaoInsumo;
         }
     </script>
 

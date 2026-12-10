@@ -123,3 +123,31 @@ def test_historico_global_vazio_mostra_mensagem(cliente, logar):
     texto = cliente.get("/historico").text
 
     assert "Nenhuma movimentação registrada." in texto
+
+
+# ---------- HX-Trigger (SweetAlert2) ----------
+
+
+def test_saida_ui_sucesso_envia_hx_trigger_mostrar_alerta_com_limpeza_do_form(cliente, logar):
+    logar("joao")
+    _cadastrar(cliente)
+    cliente.post("/insumos/entrada", json={"codigo_barras": "PARAF-M6", "quantidade": 5})
+
+    resposta = cliente.post("/saida", data={"codigo_barras": "PARAF-M6", "quantidade": 2})
+
+    trigger = resposta.headers["HX-Trigger"]
+    assert "mostrarAlerta" in trigger
+    assert "success" in trigger
+    assert "form-saida" in trigger
+
+
+def test_saida_ui_erro_envia_hx_trigger_mostrar_alerta_erro(cliente, logar):
+    logar("joao")
+    _cadastrar(cliente)
+
+    resposta = cliente.post("/saida", data={"codigo_barras": "PARAF-M6", "quantidade": 5})
+
+    assert resposta.status_code == 422
+    assert "mostrarAlerta" in resposta.headers["HX-Trigger"]
+    assert "error" in resposta.headers["HX-Trigger"]
+

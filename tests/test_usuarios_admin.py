@@ -175,3 +175,74 @@ def test_reset_de_senha_do_administrador_de_emergencia_retorna_403(cliente, loga
     assert resposta.status_code == 403
     assert "script CLI" in resposta.json()["detail"]
 
+
+# ---------- HX-Trigger (SweetAlert2) ----------
+
+
+def test_cadastro_de_usuario_envia_hx_trigger_popup_com_limpeza_do_form(cliente, logar, usuarios, hash_senha):
+    from src.domain.usuario import Usuario
+
+    usuarios.salvar(
+        Usuario(
+            username="admin",
+            nome_completo="Admin",
+            senha_hash=hash_senha,
+            is_admin=True,
+            precisa_trocar_senha=False,
+        )
+    )
+    logar("admin")
+
+    resposta = cliente.post(
+        "/usuarios", data={"username": "maria", "nome_completo": "Maria Lima", "is_admin": "false"}
+    )
+
+    trigger = resposta.headers["HX-Trigger"]
+    assert "mostrarAlerta" in trigger
+    assert "success" in trigger
+    assert "form-novo-usuario" in trigger
+
+
+def test_reset_de_senha_envia_hx_trigger_popup(cliente, logar, usuarios, hash_senha):
+    from src.domain.usuario import Usuario
+
+    usuarios.salvar(
+        Usuario(
+            username="admin",
+            nome_completo="Admin",
+            senha_hash=hash_senha,
+            is_admin=True,
+            precisa_trocar_senha=False,
+        )
+    )
+    logar("admin")
+
+    resposta = cliente.post("/usuarios/joao/reset")
+
+    trigger = resposta.headers["HX-Trigger"]
+    assert "mostrarAlerta" in trigger
+    assert "success" in trigger
+    assert "mudar@123" in trigger
+
+
+def test_exclusao_de_usuario_envia_hx_trigger_popup(cliente, logar, usuarios, hash_senha):
+    from src.domain.usuario import Usuario
+
+    usuarios.salvar(
+        Usuario(
+            username="admin",
+            nome_completo="Admin",
+            senha_hash=hash_senha,
+            is_admin=True,
+            precisa_trocar_senha=False,
+        )
+    )
+    logar("admin")
+
+    resposta = cliente.delete("/usuarios/novato")
+
+    trigger = resposta.headers["HX-Trigger"]
+    assert "mostrarAlerta" in trigger
+    assert "success" in trigger
+
+

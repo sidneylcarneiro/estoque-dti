@@ -30,6 +30,7 @@ from src.use_cases.registrar_entrada_de_estoque import RegistrarEntradaDeEstoque
 from src.use_cases.registrar_saida_para_uso import RegistrarSaidaParaUso
 from src.web.dependencias import exigir_senha_atualizada
 from src.web.routers import get_repositorio
+from src.web.alertas import hx_trigger_mostrar_alerta
 
 UPLOADS_DIR = Path(__file__).parent.parent / "uploads"
 
@@ -37,24 +38,37 @@ pagina_router = APIRouter(tags=["Frontend"])
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
 
-def _alerta_erro(request: Request, mensagem: str, alvo: str) -> HTMLResponse:
+def _alerta_erro(request: Request, mensagem: str, alvo: str, titulo: str) -> HTMLResponse:
     # 422 + HX-Retarget: o HTMX exibe o alerta no bloco indicado, sem trocar a tela.
-    return templates.TemplateResponse(
+    # O HX-Trigger dispara o pop-up moderno (SweetAlert2) do listener global.
+    alerta = templates.TemplateResponse(
         request,
         "_alerta.html",
         {"mensagem": mensagem},
         status_code=422,
         headers={"HX-Retarget": alvo},
     )
+    alerta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta("error", titulo, mensagem)
+    return alerta
 
 
-def _alerta_sucesso(request: Request, mensagem: str, alvo: str) -> HTMLResponse:
-    return templates.TemplateResponse(
+def _alerta_sucesso(
+    request: Request,
+    mensagem: str,
+    alvo: str,
+    titulo: str,
+    limpar_form_id: Optional[str] = None,
+) -> HTMLResponse:
+    alerta = templates.TemplateResponse(
         request,
         "_alerta_sucesso.html",
         {"mensagem": mensagem},
         headers={"HX-Retarget": alvo},
     )
+    alerta.headers["HX-Trigger"] = hx_trigger_mostrar_alerta(
+        "success", titulo, mensagem, limpar_form_id=limpar_form_id
+    )
+    return alerta
 
 
 def _ler_data_recebimento(texto: str) -> Optional[date]:
@@ -195,8 +209,14 @@ def registrar_entrada_tela(
             dados_nota=dados_nota,
         )
     except (InsumoNaoEncontradoError, InsumoJaExisteError, ValueError) as erro:
-        return _alerta_erro(request, str(erro), "#alerta-entrada")
-    return _alerta_sucesso(request, f"Entrada de {quantidade} unidade(s) de {codigo_barras} registrada.", "#alerta-entrada")
+        return _alerta_erro(request, str(erro), "#alerta-entrada", "Erro ao registrar entrada")
+    return _alerta_sucesso(
+        request,
+        f"Entrada de {quantidade} unidade(s) de {codigo_barras} registrada.",
+        "#alerta-entrada",
+        "Entrada registrada",
+        limpar_form_id="form-entrada",
+    )
 
 
 @pagina_router.get("/saida", response_class=HTMLResponse)
@@ -226,8 +246,14 @@ def registrar_saida_tela(
             usuario_logado=usuario, codigo_barras=codigo_barras, quantidade=quantidade, observacoes=observacoes
         )
     except (InsumoNaoEncontradoError, EstoqueInsuficienteError, ValueError) as erro:
-        return _alerta_erro(request, str(erro), "#alerta-saida")
-    return _alerta_sucesso(request, f"Saída de {quantidade} unidade(s) de {codigo_barras} registrada.", "#alerta-saida")
+        return _alerta_erro(request, str(erro), "#alerta-saida", "Erro ao registrar saída")
+    return _alerta_sucesso(
+        request,
+        f"Saída de {quantidade} unidade(s) de {codigo_barras} registrada.",
+        "#alerta-saida",
+        "Saída registrada",
+        limpar_form_id="form-saida",
+    )
 
 
 @pagina_router.get("/historico", response_class=HTMLResponse)

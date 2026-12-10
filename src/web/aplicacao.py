@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from src.domain.exceptions import (
     AdministradorEmergenciaError,
     EstoqueInsuficienteError,
+    InsumoComSaldoError,
     InsumoJaExisteError,
     InsumoNaoEncontradoError,
     PermissaoNegadaError,
@@ -68,6 +69,10 @@ def _tratar_insumo_ja_existe(_: Request, exc: InsumoJaExisteError) -> JSONRespon
     return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
+def _tratar_insumo_com_saldo(_: Request, exc: InsumoComSaldoError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
 def _tratar_permissao_negada(_: Request, exc: PermissaoNegadaError) -> JSONResponse:
     return JSONResponse(status_code=403, content={"detail": str(exc)})
 
@@ -102,6 +107,7 @@ def create_app(
     app.add_exception_handler(EstoqueInsuficienteError, _tratar_estoque_insuficiente)
     app.add_exception_handler(InsumoNaoEncontradoError, _tratar_insumo_nao_encontrado)
     app.add_exception_handler(InsumoJaExisteError, _tratar_insumo_ja_existe)
+    app.add_exception_handler(InsumoComSaldoError, _tratar_insumo_com_saldo)
     app.add_exception_handler(PermissaoNegadaError, _tratar_permissao_negada)
     app.add_exception_handler(AdministradorEmergenciaError, _tratar_administrador_emergencia)
     app.add_exception_handler(RequestValidationError, _tratar_validacao)

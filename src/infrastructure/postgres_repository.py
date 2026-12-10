@@ -10,11 +10,11 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
-    delete,
     inspect,
     or_,
     select,
     text,
+    update,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -41,6 +41,8 @@ class InsumoModel(Base):
         ForeignKey("usuarios.id"), nullable=True
     )
     imagem_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # Soft delete: itens inativos ficam ocultos do catálogo mas preservam o histórico.
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class MovimentacaoModel(Base):
@@ -90,6 +92,7 @@ def criar_schema(engine: Engine) -> None:
     _adicionar_coluna_se_faltar(engine, "movimentacoes", "data_recebimento", "DATE")
     _adicionar_coluna_se_faltar(engine, "movimentacoes", "dados_nota", "VARCHAR(255)")
     _adicionar_coluna_se_faltar(engine, "usuarios", "ativo", "BOOLEAN")
+    _adicionar_coluna_se_faltar(engine, "insumos", "ativo", "BOOLEAN DEFAULT TRUE NOT NULL")
 
 
 def _para_dominio(modelo: InsumoModel) -> Insumo:
@@ -102,6 +105,7 @@ def _para_dominio(modelo: InsumoModel) -> Insumo:
         imagem_url=modelo.imagem_url,
     )
     insumo.saldo = modelo.saldo
+    insumo.ativo = modelo.ativo
     return insumo
 
 
@@ -220,13 +224,19 @@ class PostgresInsumoRepository(InsumoRepositoryInterface):
                     saldo=insumo.saldo,
                     cadastrado_por_id=insumo.cadastrado_por_id,
                     imagem_url=insumo.imagem_url,
+                    ativo=insumo.ativo,
                 )
             )
             sessao.commit()
 
     def buscar_por_codigo_barras(self, codigo_barras: str) -> Optional[Insumo]:
         with self._session_factory() as sessao:
-            modelo = sessao.get(InsumoModel, codigo_barras)
+            modelo = sessao.scalars(
+                select(InsumoModel).where(
+                    InsumoModel.codigo_barras == codigo_barras,
+                    InsumoModel.ativo.is_(True),
+                )
+            ).first()
             return _para_dominio(modelo) if modelo is not None else None
 
     def registrar_movimentacao(self, movimentacao: Movimentacao) -> None:
@@ -270,7 +280,11 @@ class PostgresInsumoRepository(InsumoRepositoryInterface):
 
     def listar_todos(self, busca: Optional[str] = None) -> List[Insumo]:
         with self._session_factory() as sessao:
-            consulta = select(InsumoModel).order_by(InsumoModel.codigo_barras)
+            consulta = (
+                select(InsumoModel)
+                .where(InsumoModel.ativo.is_(True))
+                .order_by(InsumoModel.codigo_barras)
+            )
             if busca:
                 # autoescape: % e _ digitados pelo usuário são tratados como texto literal.
                 consulta = consulta.where(
@@ -282,10 +296,27 @@ class PostgresInsumoRepository(InsumoRepositoryInterface):
             return [_para_dominio(m) for m in sessao.scalars(consulta)]
 
     def deletar_por_codigo_barras(self, codigo_barras: str) -> None:
+        """Soft delete: marca o insumo como inativo e renomeia o código de barras.
+
+        O histórico de movimentações é preservado: a referência na tabela
+        ``movimentacoes`` é atualizada para o novo código, mantendo a FK íntegra
+        sem apagar nada.
+        """
         with self._session_factory() as sessao:
-            # O histórico precisa sair antes do insumo por causa da chave estrangeira.
-            sessao.execute(delete(MovimentacaoModel).where(MovimentacaoModel.codigo_barras == codigo_barras))
-            sessao.execute(delete(InsumoModel).where(InsumoModel.codigo_barras == codigo_barras))
+            novo_codigo = f"{codigo_barras}_{datetime.now().strftime('%d%m%Y')}"
+            # Garante unicidade mesmo excluindo o mesmo código mais de uma vez no mesmo dia.
+            while sessao.get(InsumoModel, novo_codigo) is not None:
+                novo_codigo = f"{novo_codigo}_x"
+            sessao.execute(
+                update(MovimentacaoModel)
+                .where(MovimentacaoModel.codigo_barras == codigo_barras)
+                .values(codigo_barras=novo_codigo)
+            )
+            sessao.execute(
+                update(InsumoModel)
+                .where(InsumoModel.codigo_barras == codigo_barras)
+                .values(codigo_barras=novo_codigo, ativo=False)
+            )
             sessao.commit()
 
     def atualizar(self, insumo: Insumo) -> None:
@@ -301,6 +332,7 @@ class PostgresInsumoRepository(InsumoRepositoryInterface):
                     saldo=insumo.saldo,
                     cadastrado_por_id=insumo.cadastrado_por_id,
                     imagem_url=insumo.imagem_url,
+                    ativo=insumo.ativo,
                 )
             )
             sessao.commit()

@@ -372,3 +372,35 @@ def test_entrada_faltando_campo_obrigatorio_retorna_html_422(cliente, logar, ins
     assert "<html" not in resposta.text
     assert "Erro de validação" in resposta.text
     assert 'role="alert"' in resposta.text
+
+
+# ---------- HX-Trigger (SweetAlert2) ----------
+
+
+def test_entrada_sucesso_envia_hx_trigger_mostrar_alerta_com_limpeza_do_form(cliente, logar):
+    logar("joao")
+    _cadastrar(cliente)
+
+    resposta = cliente.post(
+        "/entrada",
+        data={"tipo_entrada": "existente", "codigo_barras": "PARAF-M6", "quantidade": 10},
+    )
+
+    trigger = resposta.headers["HX-Trigger"]
+    assert "mostrarAlerta" in trigger
+    assert "success" in trigger
+    assert "form-entrada" in trigger
+
+
+def test_entrada_erro_envia_hx_trigger_mostrar_alerta_erro(cliente, logar):
+    logar("joao")
+
+    resposta = cliente.post(
+        "/entrada",
+        data={"tipo_entrada": "existente", "codigo_barras": "NAO-EXISTE", "quantidade": 1},
+    )
+
+    assert resposta.status_code == 422
+    assert "mostrarAlerta" in resposta.headers["HX-Trigger"]
+    assert "error" in resposta.headers["HX-Trigger"]
+

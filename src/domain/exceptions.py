@@ -19,6 +19,16 @@ class InsumoJaExisteError(Exception):
     pass
 
 
+class InsumoComSaldoError(Exception):
+    """Levantada ao tentar excluir um insumo que ainda possui saldo em estoque.
+
+    Para preservar a auditabilidade, o item só pode ser excluído (soft delete)
+    depois que o estoque for zerado.
+    """
+
+    pass
+
+
 class CredenciaisInvalidasError(Exception):
     """Levantada quando o username não existe ou a senha não confere."""
 

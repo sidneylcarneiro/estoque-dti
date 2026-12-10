@@ -7,6 +7,7 @@ import pytest
 
 from src.domain.exceptions import (
     EstoqueInsuficienteError,
+    InsumoComSaldoError,
     InsumoJaExisteError,
     InsumoNaoEncontradoError,
 )
@@ -17,9 +18,13 @@ from src.infrastructure.in_memory_repository import FakeInsumoRepository
 from src.use_cases.atualizar_imagem_insumo import AtualizarImagemInsumo
 from src.use_cases.cadastrar_novo_insumo import CadastrarNovoInsumo
 from src.use_cases.consultar_historico_insumo import ConsultarHistoricoInsumo
+from src.use_cases.deletar_insumo import DeletarInsumo
+from src.use_cases.editar_insumo import EditarInsumo
 from src.use_cases.listar_insumos import ListarInsumos
+from src.use_cases.listar_todas_movimentacoes import ListarTodasMovimentacoes
 from src.use_cases.registrar_entrada_de_estoque import RegistrarEntradaDeEstoque
 from src.use_cases.registrar_saida_para_uso import RegistrarSaidaParaUso
+from src.domain.categorias import CATEGORIAS_PADRONIZADAS
 
 HASH_VALIDO = "$2b$12$" + "a" * 53
 CODIGO_BARRAS = "PARAF-M6"
@@ -257,3 +262,156 @@ def test_atualizar_imagem_insumo_inexistente_levanta_erro():
         AtualizarImagemInsumo(FakeInsumoRepository()).executar(
             codigo_barras="NAO-EXISTE", imagem_url="/uploads/nao-existe.jpg"
         )
+
+
+# ---------- EditarInsumo ----------
+
+
+def test_editar_insumo_atualiza_nome_categoria_e_estoque_minimo():
+    repo = _repo_com_insumo()
+
+    insumo = EditarInsumo(repo).executar(
+        codigo_barras=CODIGO_BARRAS,
+        nome="Parafuso M6 Reforçado",
+        categoria="Cabos",
+        estoque_minimo=8,
+    )
+
+    assert insumo.nome == "Parafuso M6 Reforçado"
+    assert insumo.categoria == "Cabos"
+    assert insumo.estoque_minimo == 8
+    persistido = repo.buscar_por_codigo_barras(CODIGO_BARRAS)
+    assert persistido.nome == "Parafuso M6 Reforçado"
+    assert persistido.categoria == "Cabos"
+    assert persistido.estoque_minimo == 8
+
+
+def test_editar_insumo_preserva_saldo_e_codigo_de_barras():
+    repo = _repo_com_insumo(saldo=10)
+
+    insumo = EditarInsumo(repo).executar(
+        codigo_barras=CODIGO_BARRAS, nome="Novo Nome", categoria="Cabos", estoque_minimo=3
+    )
+
+    assert insumo.codigo_barras == CODIGO_BARRAS
+    assert insumo.saldo == 10
+
+
+def test_editar_insumo_inexistente_levanta_erro():
+    with pytest.raises(InsumoNaoEncontradoError):
+        EditarInsumo(FakeInsumoRepository()).executar(
+            codigo_barras="NAO-EXISTE", nome="X", categoria="Cabos", estoque_minimo=1
+        )
+
+
+def test_editar_insumo_com_nome_vazio_levanta_erro_sem_alterar():
+    repo = _repo_com_insumo()
+
+    with pytest.raises(ValueError, match="nome"):
+        EditarInsumo(repo).executar(
+            codigo_barras=CODIGO_BARRAS, nome="   ", categoria="Cabos", estoque_minimo=1
+        )
+    assert repo.buscar_por_codigo_barras(CODIGO_BARRAS).nome == "Parafuso M6"
+
+
+def test_editar_insumo_com_categoria_vazia_levanta_erro_sem_alterar():
+    repo = _repo_com_insumo()
+
+    with pytest.raises(ValueError, match="categoria"):
+        EditarInsumo(repo).executar(
+            codigo_barras=CODIGO_BARRAS, nome="X", categoria="  ", estoque_minimo=1
+        )
+    assert repo.buscar_por_codigo_barras(CODIGO_BARRAS).categoria == "Fixadores"
+
+
+def test_editar_insumo_com_estoque_minimo_negativo_levanta_erro_sem_alterar():
+    repo = _repo_com_insumo()
+
+    with pytest.raises(ValueError, match="negativo"):
+        EditarInsumo(repo).executar(
+            codigo_barras=CODIGO_BARRAS, nome="X", categoria="Cabos", estoque_minimo=-1
+        )
+    assert repo.buscar_por_codigo_barras(CODIGO_BARRAS).estoque_minimo == 5
+
+
+def test_editar_aceita_categoria_padronizada_do_catalogo():
+    repo = _repo_com_insumo()
+
+    for categoria in CATEGORIAS_PADRONIZADAS:
+        EditarInsumo(repo).executar(
+            codigo_barras=CODIGO_BARRAS, nome="Item", categoria=categoria, estoque_minimo=1
+        )
+        assert repo.buscar_por_codigo_barras(CODIGO_BARRAS).categoria == categoria
+
+
+# ---------- DeletarInsumo (soft delete) ----------
+
+
+def test_deletar_insumo_sem_saldo_marca_como_inativo_e_libera_codigo():
+    repo = _repo_com_insumo()
+
+    DeletarInsumo(repo).executar(codigo_barras=CODIGO_BARRAS)
+
+    assert repo.buscar_por_codigo_barras(CODIGO_BARRAS) is None
+    assert ListarInsumos(repo).executar() == []
+    tombstones = [i for i in repo._insumos.values() if not i.ativo]
+    assert len(tombstones) == 1
+    assert tombstones[0].codigo_barras.startswith(CODIGO_BARRAS)
+
+
+def test_deletar_insumo_preserva_historico_e_aponta_para_novo_codigo():
+    repo = _repo_com_insumo()
+    repo.registrar_movimentacao(
+        Movimentacao(codigo_barras=CODIGO_BARRAS, tipo=TipoMovimentacao.ENTRADA, quantidade=3)
+    )
+
+    DeletarInsumo(repo).executar(codigo_barras=CODIGO_BARRAS)
+
+    historico = ListarTodasMovimentacoes(repo).executar()
+    assert len(historico) == 1
+    # A movimentação continua listada e preserva o nome do item através do novo código.
+    assert historico[0].nome_item == "Parafuso M6"
+
+
+def test_deletar_insumo_com_saldo_maior_que_zero_levanta_erro():
+    repo = _repo_com_insumo(saldo=5)
+
+    with pytest.raises(InsumoComSaldoError, match="Zere o estoque"):
+        DeletarInsumo(repo).executar(codigo_barras=CODIGO_BARRAS)
+
+    assert repo.buscar_por_codigo_barras(CODIGO_BARRAS).saldo == 5
+    assert ListarInsumos(repo).executar() != []
+
+
+def test_deletar_insumo_inexistente_levanta_erro():
+    with pytest.raises(InsumoNaoEncontradoError):
+        DeletarInsumo(FakeInsumoRepository()).executar(codigo_barras="NAO-EXISTE")
+
+
+def test_deletar_mesmo_codigo_duas_vezes_no_mesmo_dia_nao_quebra_unicidade():
+    repo = FakeInsumoRepository()
+    CadastrarNovoInsumo(repo).executar(
+        usuario_logado=_usuario_logado(), codigo_barras=CODIGO_BARRAS, nome="Item", categoria="Cabos", estoque_minimo=1
+    )
+    DeletarInsumo(repo).executar(codigo_barras=CODIGO_BARRAS)
+    CadastrarNovoInsumo(repo).executar(
+        usuario_logado=_usuario_logado(), codigo_barras=CODIGO_BARRAS, nome="Item de novo", categoria="Cabos", estoque_minimo=1
+    )
+
+    DeletarInsumo(repo).executar(codigo_barras=CODIGO_BARRAS)
+
+    inativos = [i for i in repo._insumos.values() if not i.ativo]
+    ativos = [i for i in repo._insumos.values() if i.ativo]
+    assert len(inativos) == 2
+    assert len(ativos) == 0
+    codigos = {i.codigo_barras for i in inativos}
+    assert len(codigos) == 2  # sufixos de data distintos garantem unicidade
+    assert ListarInsumos(repo).executar() == []
+
+
+def test_deletar_no_repositorio_de_codigo_inexistente_nao_levanta():
+    # Ramo defensivo do repositório: chamada direta com código ausente apenas retorna.
+    repo = FakeInsumoRepository()
+
+    assert repo.deletar_por_codigo_barras("NAO-EXISTE") is None
+    assert repo.listar_todos() == []

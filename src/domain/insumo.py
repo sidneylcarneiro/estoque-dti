@@ -14,6 +14,8 @@ class Insumo:
     cadastrado_por_id: Optional[int] = None
     saldo: int = field(default=0, init=False)
     imagem_url: Optional[str] = None
+    # Soft delete: itens inativos ficam ocultos do catálogo mas preservam o histórico.
+    ativo: bool = field(default=True, init=False)
 
     def adicionar_quantidade(self, quantidade: int) -> None:
         if quantidade <= 0:

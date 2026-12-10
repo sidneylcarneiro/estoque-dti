@@ -315,3 +315,169 @@ def test_dashboard_exibe_campo_de_busca_reativo(cliente, logar):
     assert 'hx-target="#tabela-estoque"' in texto
 
 
+# ---------- Editar insumo (UI) ----------
+
+
+def _cadastrar_parafuso_web(cliente) -> object:
+    return cliente.post(
+        "/insumos",
+        json={"codigo_barras": "PARAF-M6", "nome": "Parafuso M6", "categoria": "Fixadores", "estoque_minimo": 5},
+    )
+
+
+def test_tabela_insumos_tem_botoes_de_editar_e_excluir(cliente, logar):
+    logar("joao")
+    _cadastrar_parafuso_web(cliente)
+
+    texto = cliente.get("/").text
+
+    assert 'hx-get="/insumos/PARAF-M6/editar/ui"' in texto
+    assert "confirmarExclusaoInsumo('PARAF-M6')" in texto
+    assert "bi-pencil" in texto
+    assert "bi-trash" in texto
+
+
+def test_editar_ui_exige_login(cliente):
+    assert cliente.get("/insumos/PARAF-M6/editar/ui").status_code == 401
+
+
+def test_editar_ui_renderiza_modal_com_dados_atuais(cliente, logar):
+    logar("joao")
+    _cadastrar_parafuso_web(cliente)
+
+    resposta = cliente.get("/insumos/PARAF-M6/editar/ui")
+
+    assert resposta.status_code == 200
+    assert "<html" not in resposta.text
+    assert 'id="modal-editar-insumo"' in resposta.text
+    assert 'id="form-editar-insumo"' in resposta.text
+    assert 'name="codigo_barras" value="PARAF-M6"' in resposta.text
+    assert 'value="Parafuso M6"' in resposta.text
+    assert 'name="estoque_minimo"' in resposta.text
+
+
+def test_editar_ui_insumo_inexistente_retorna_404(cliente, logar):
+    logar("joao")
+
+    assert cliente.get("/insumos/NAO-EXISTE/editar/ui").status_code == 404
+
+
+def test_editar_insumo_por_post_atualiza_e_devolve_tabela_com_popup(cliente, logar, insumos):
+    logar("joao")
+    _cadastrar_parafuso_web(cliente)
+
+    resposta = cliente.post(
+        "/insumos/editar",
+        data={"codigo_barras": "PARAF-M6", "nome": "Parafuso Reforçado", "categoria": "Cabos", "estoque_minimo": "8"},
+    )
+
+    assert resposta.status_code == 200
+    assert 'id="tabela-insumos"' in resposta.text
+    assert "Parafuso Reforçado" in resposta.text
+    trigger = resposta.headers["HX-Trigger"]
+    assert "mostrarAlerta" in trigger
+    assert "success" in trigger
+    assert "form-editar-insumo" in trigger
+    assert insumos.buscar_por_codigo_barras("PARAF-M6").nome == "Parafuso Reforçado"
+    assert insumos.buscar_por_codigo_barras("PARAF-M6").categoria == "Cabos"
+    assert insumos.buscar_por_codigo_barras("PARAF-M6").estoque_minimo == 8
+
+
+def test_editar_insumo_com_nome_vazio_retorna_422_com_popup_erro(cliente, logar, insumos):
+    logar("joao")
+    _cadastrar_parafuso_web(cliente)
+
+    resposta = cliente.post(
+        "/insumos/editar",
+        data={"codigo_barras": "PARAF-M6", "nome": " ", "categoria": "Cabos", "estoque_minimo": "1"},
+    )
+
+    assert resposta.status_code == 422
+    assert "error" in resposta.headers["HX-Trigger"]
+    assert "mostrarAlerta" in resposta.headers["HX-Trigger"]
+    assert insumos.buscar_por_codigo_barras("PARAF-M6").nome == "Parafuso M6"
+
+
+def test_editar_insumo_inexistente_por_post_retorna_422(cliente, logar):
+    logar("joao")
+
+    resposta = cliente.post(
+        "/insumos/editar",
+        data={"codigo_barras": "NAO-EXISTE", "nome": "X", "categoria": "Cabos", "estoque_minimo": "1"},
+    )
+
+    assert resposta.status_code == 422
+    assert "mostrarAlerta" in resposta.headers["HX-Trigger"]
+
+
+# ---------- Excluir insumo (soft delete) ----------
+
+
+def test_excluir_ui_exige_login(cliente):
+    assert cliente.delete("/insumos/PARAF-M6/excluir/ui").status_code == 401
+
+
+def test_excluir_ui_soft_delete_devolve_tabela_e_popup(cliente, logar, insumos):
+    logar("joao")
+    _cadastrar_parafuso_web(cliente)
+
+    resposta = cliente.delete("/insumos/PARAF-M6/excluir/ui")
+
+    assert resposta.status_code == 200
+    assert 'id="tabela-insumos"' in resposta.text
+    trigger = resposta.headers["HX-Trigger"]
+    assert "mostrarAlerta" in trigger
+    assert "success" in trigger
+    assert insumos.buscar_por_codigo_barras("PARAF-M6") is None
+
+
+def test_excluir_ui_com_saldo_por_zerar_retorna_422_com_popup(cliente, logar, insumos):
+    logar("joao")
+    _cadastrar_parafuso_web(cliente)
+    cliente.post("/insumos/entrada", json={"codigo_barras": "PARAF-M6", "quantidade": 5})
+
+    resposta = cliente.delete("/insumos/PARAF-M6/excluir/ui")
+
+    assert resposta.status_code == 422
+    assert "error" in resposta.headers["HX-Trigger"]
+    assert "mostrarAlerta" in resposta.headers["HX-Trigger"]
+    assert "Zere o estoque" in resposta.text
+    assert insumos.buscar_por_codigo_barras("PARAF-M6") is not None
+
+
+def test_excluir_ui_insumo_inexistente_retorna_404(cliente, logar):
+    logar("joao")
+
+    resposta = cliente.delete("/insumos/NAO-EXISTE/excluir/ui")
+
+    assert resposta.status_code == 404
+    assert "mostrarAlerta" in resposta.headers["HX-Trigger"]
+
+
+def test_remocao_api_com_saldo_por_zerar_retorna_422(cliente, logar, insumos):
+    logar("joao")
+    _cadastrar_parafuso_web(cliente)
+    cliente.post("/insumos/entrada", json={"codigo_barras": "PARAF-M6", "quantidade": 3})
+
+    resposta = cliente.delete("/insumos/PARAF-M6")
+
+    assert resposta.status_code == 422
+    assert "Zere o estoque" in resposta.json()["detail"]
+    assert insumos.buscar_por_codigo_barras("PARAF-M6") is not None
+
+
+def test_remocao_api_soft_delete_libera_o_codigo_original(cliente, logar, insumos):
+    logar("joao")
+    _cadastrar_parafuso_web(cliente)
+
+    assert cliente.delete("/insumos/PARAF-M6").status_code == 204
+    assert insumos.buscar_por_codigo_barras("PARAF-M6") is None
+
+    # Código de barras liberado: o mesmo código pode ser cadastrado novamente.
+    recadastro = _cadastrar_parafuso_web(cliente)
+    assert recadastro.status_code == 201
+    assert insumos.buscar_por_codigo_barras("PARAF-M6").nome == "Parafuso M6"
+
+
+
+

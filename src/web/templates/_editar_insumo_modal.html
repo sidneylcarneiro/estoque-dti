@@ -1,0 +1,50 @@
+{# Modal HTMX de edição do insumo, injetado via HTMX no #modal-generico do base.html. #}
+<div class="modal fade" id="modal-editar-insumo" tabindex="-1" aria-labelledby="modal-editar-insumo-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header">
+        <h5 class="modal-title fw-semibold" id="modal-editar-insumo-titulo">✏️ Editar Insumo</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <form class="modal-body" id="form-editar-insumo"
+            hx-post="/insumos/editar"
+            hx-target="#alerta-editar-insumo"
+            hx-swap="innerHTML"
+            hx-on::after-request="if (event.detail.successful) { if (window.htmx) htmx.ajax('GET', '/insumos/busca/ui', {target:'#tabela-estoque', swap:'innerHTML'}); var m = document.getElementById('modal-editar-insumo'); if (m && window.bootstrap) bootstrap.Modal.getOrCreateInstance(m).hide(); }">
+        <input type="hidden" name="codigo_barras" value="{{ insumo.codigo_barras }}">
+        <div id="alerta-editar-insumo" class="mb-3"></div>
+        <div class="mb-3">
+          <label class="form-label">Código de barras</label>
+          <input type="text" class="form-control" value="{{ insumo.codigo_barras }}" readonly disabled>
+        </div>
+        <div class="mb-3">
+          <label for="editar-nome" class="form-label">Nome</label>
+          <input type="text" class="form-control" id="editar-nome" name="nome" maxlength="255" value="{{ insumo.nome }}" required>
+        </div>
+        <div class="mb-3">
+          <label for="editar-categoria" class="form-label">Categoria</label>
+          <select class="form-select" id="editar-categoria" name="categoria" required>
+            {% for categoria in categorias_padronizadas %}
+            <option value="{{ categoria }}" {% if categoria == insumo.categoria %}selected{% endif %}>{{ categoria }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label for="editar-estoque-minimo" class="form-label">Estoque Mínimo</label>
+          <input type="number" class="form-control" id="editar-estoque-minimo" name="estoque_minimo" min="0" value="{{ insumo.estoque_minimo }}" required>
+        </div>
+      </form>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" form="form-editar-insumo" class="btn btn-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+    // Abre o modal assim que o HTMX injeta este conteúdo em #modal-generico.
+    (function () {
+        var el = document.getElementById('modal-editar-insumo');
+        if (el && window.bootstrap) new bootstrap.Modal(el).show();
+    })();
+</script>
